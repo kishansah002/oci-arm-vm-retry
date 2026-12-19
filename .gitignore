@@ -1,0 +1,11 @@
+# Never commit credentials or private keys
+*.pem
+*.key
+id_rsa
+id_rsa.pub
+.env
+.oci/
+oci_config
+__pycache__/
+*.pyc
+.venv/

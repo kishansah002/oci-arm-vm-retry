@@ -1,0 +1,79 @@
+name: OCI ARM VM Auto-Retry
+
+on:
+  # GitHub Actions minimum cron interval is 5 minutes (*/5 * * * *).
+  # Running every 15 minutes with MAX_ATTEMPTS=7 and INTERVAL_SECONDS=120
+  # retries roughly every 2 minutes without overlapping runs.
+  # Note: On a PRIVATE repo (2,000 free mins/month), change cron to '*/5 * * * *'
+  # with MAX_ATTEMPTS=1 to conserve runner minutes.
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: oci-arm-vm-retry
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  launch-vm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Attempt to launch OCI ARM VM
+        id: launch
+        env:
+          # Required OCI API signing secrets (Settings -> Secrets and variables -> Actions)
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+          OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+          OCI_REGION: ${{ secrets.OCI_REGION }}
+          OCI_SUBNET_OCID: ${{ secrets.OCI_SUBNET_OCID }}
+          SSH_PUBLIC_KEY: ${{ secrets.SSH_PUBLIC_KEY }}
+
+          # Optional overrides
+          OCI_COMPARTMENT_OCID: ${{ secrets.OCI_COMPARTMENT_OCID }}
+          OCI_AVAILABILITY_DOMAIN: ${{ secrets.OCI_AVAILABILITY_DOMAIN }}
+          OCI_IMAGE_OCID: ${{ secrets.OCI_IMAGE_OCID }}
+
+          # Optional Telegram alert when the VM is created
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+
+          # VM Specification
+          INSTANCE_NAME: ubuntu-arm-a1
+          INSTANCE_SHAPE: VM.Standard.A1.Flex
+          INSTANCE_OCPUS: '2'
+          INSTANCE_MEMORY_GB: '12'
+          BOOT_VOLUME_SIZE_GB: '100'
+          BOOT_VOLUME_VPUS_PER_GB: '10'
+          ASSIGN_PUBLIC_IP: 'true'
+
+          # Retry settings (~2 min spacing inside each 15-min window)
+          MAX_ATTEMPTS: '7'
+          INTERVAL_SECONDS: '120'
+        run: python launch_vm.py
+
+      - name: Disable workflow once VM exists
+        if: steps.launch.outputs.vm_created == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow disable create-oci-vm.yml || echo "Could not auto-disable workflow; future runs will skip safely because the VM already exists."
