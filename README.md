@@ -11,10 +11,9 @@ GitHub Actions automation that retries launching an Oracle Cloud Infrastructure 
 ## Important Notes
 1. **`sk-...` keys do NOT work for launching VMs.**  
    Oracle Cloud `sk-...` keys are Generative AI inference bearer tokens (similar to OpenAI-style keys). Launching a Compute VM requires an **OCI API Signing Key (RSA PEM private key)** plus your **User OCID, Tenancy OCID, Fingerprint, and Region**.
-2. **GitHub Actions cron minimum is 5 minutes.**  
-   GitHub Actions does not support `*/2 * * * *`. This workflow runs every 15 minutes (`*/15 * * * *`) and retries 7 times with a `120`-second gap inside each run (~every 2 minutes).
-   - **Private repo free quota:** 2,000 runner minutes/month — a 15-minute loop running 24/7 will exhaust that quickly (~1.5 days). On a private repo, switch to `cron: '*/5 * * * *'` with `MAX_ATTEMPTS: '1'` (or run on a free-tier always-on host).
-   - **Public repo:** Standard GitHub-hosted runners are free (secrets remain encrypted in GitHub Secrets, never committed to code). Note that heavy 24/7 looping is discouraged; always keep backoff enabled and let the workflow auto-disable on success.
+2. **GitHub Actions cron delays.**  
+   GitHub Actions does not support `*/2 * * * *` and frequently delays scheduled runs by hours. This workflow runs on `0 */3 * * *` and loops for ~3 hours per run (`MAX_ATTEMPTS: '90'`, `INTERVAL_SECONDS: '120'`) to keep retrying roughly every 2 minutes without overlapping runs.
+   - **Private repo free quota:** 2,000 runner minutes/month — a 3-hour loop running continuously will exhaust that in under 1 day. Use a **public** repo (standard GitHub-hosted runners are free and secrets remain encrypted), or switch to `cron: '*/5 * * * *'` with `MAX_ATTEMPTS: '1'`.
 
 ## Required GitHub Secrets
 Go to your repository: **Settings → Secrets and variables → Actions → New repository secret**

@@ -1,13 +1,11 @@
 name: OCI ARM VM Auto-Retry
 
 on:
-  # GitHub Actions minimum cron interval is 5 minutes (*/5 * * * *).
-  # Running every 15 minutes with MAX_ATTEMPTS=7 and INTERVAL_SECONDS=120
-  # retries roughly every 2 minutes without overlapping runs.
-  # Note: On a PRIVATE repo (2,000 free mins/month), change cron to '*/5 * * * *'
-  # with MAX_ATTEMPTS=1 to conserve runner minutes.
+  # GitHub Actions schedules can be delayed 3-4 hours, so each run loops for
+  # ~3 hours (90 attempts x 120s) to maintain near-continuous 2-minute retries
+  # without overlapping runs.
   schedule:
-    - cron: '*/15 * * * *'
+    - cron: '0 */3 * * *'
   workflow_dispatch:
 
 concurrency:
@@ -21,7 +19,7 @@ permissions:
 jobs:
   launch-vm:
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 195
 
     steps:
       - name: Checkout repository
@@ -66,10 +64,10 @@ jobs:
           BOOT_VOLUME_VPUS_PER_GB: '10'
           ASSIGN_PUBLIC_IP: 'true'
 
-          # Retry settings (~2 min spacing inside each 15-min window)
-          MAX_ATTEMPTS: '7'
+          # Retry settings (~2 min spacing for ~3 hours per run)
+          MAX_ATTEMPTS: '90'
           INTERVAL_SECONDS: '120'
-        run: python launch_vm.py
+        run: python -u launch_vm.py
 
       - name: Disable workflow once VM exists
         if: steps.launch.outputs.vm_created == 'true'
